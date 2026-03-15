@@ -1,0 +1,161 @@
+import java.util.Random;
+
+// 8. Создать кастомную непроверяемую ошибку (Unchecked Exception)
+// Наследуемся от RuntimeException
+class RoomAlreadyBookedException extends RuntimeException {
+    public RoomAlreadyBookedException(String message) {
+        super(message);
+    }
+}
+
+// 1. Создать класс Room с полями
+// 4. Запретить создание объектов типа Room (делаем класс абстрактным)
+abstract class Room {
+    private int roomNumber;
+    private int maxCapacity;
+    private int pricePerNight;
+    private boolean isBooked;
+
+    // 2. Добавить конструкторы
+    // Полный конструктор
+    public Room(int roomNumber, int maxCapacity, int pricePerNight) {
+        this.roomNumber = roomNumber;
+        this.maxCapacity = maxCapacity;
+        this.pricePerNight = pricePerNight;
+        this.isBooked = false;
+    }
+
+    // Конструктор со случайной генерацией вместимости (требование п.2)
+    public Room(int roomNumber, int pricePerNight) {
+        this.roomNumber = roomNumber;
+        this.pricePerNight = pricePerNight;
+        this.maxCapacity = new Random().nextInt(10) + 1; // Случайное от 1 до 10
+        this.isBooked = false;
+    }
+
+    // Геттеры и сеттеры для доступа к полям
+    public int getRoomNumber() { return roomNumber; }
+    public int getMaxCapacity() { return maxCapacity; }
+    public int getPricePerNight() { return pricePerNight; }
+    public boolean isBooked() { return isBooked; }
+    
+    // Сеттер нужен для изменения статуса бронирования извне (через сервис)
+    public void setBooked(boolean booked) { isBooked = booked; }
+
+    @Override
+    public String toString() {
+        return "Room{" +
+                "number=" + roomNumber +
+                ", capacity=" + maxCapacity +
+                ", price=" + pricePerNight +
+                ", booked=" + isBooked +
+                '}';
+    }
+}
+
+// 3. Реализовать иерархию наследования
+// 4. Запретить создание объектов типа ProRoom (делаем абстрактным)
+abstract class ProRoom extends Room {
+    // 3. В дочернем классе только вызов родительского конструктора
+    public ProRoom(int roomNumber, int maxCapacity, int pricePerNight) {
+        super(roomNumber, maxCapacity, pricePerNight);
+    }
+
+    public ProRoom(int roomNumber, int pricePerNight) {
+        super(roomNumber, pricePerNight);
+    }
+}
+
+// Конкретный класс для создания объектов (наследник ProRoom)
+class LuxuryRoom extends ProRoom {
+    public LuxuryRoom(int roomNumber, int pricePerNight) {
+        // 3. Только вызов родительского конструктора
+        super(roomNumber, pricePerNight);
+    }
+}
+
+// Еще один конкретный класс для демонстрации полиморфизма
+class StandardRoom extends Room {
+    public StandardRoom(int roomNumber, int pricePerNight) {
+        super(roomNumber, pricePerNight);
+    }
+}
+
+// 5. Создать интерфейс RoomService с дженериком, ограниченным типом Room
+interface RoomService<T extends Room> {
+    void clean(T room);
+    void reserve(T room);
+    void free(T room);
+}
+
+// 6. Создать класс и имплементировать интерфейс
+class HotelService implements RoomService<Room> {
+
+    // 7. Реализовать все методы интерфейса
+    @Override
+    public void clean(Room room) {
+        System.out.println("Уборка комнаты №" + room.getRoomNumber() + "...");
+        // Имитация работы
+        try { Thread.sleep(500); } catch (InterruptedException e) {}
+        System.out.println("Комната №" + room.getRoomNumber() + " убрана.\n");
+    }
+
+    @Override
+    public void reserve(Room room) {
+        // 8. Выбрасывать ошибку при попытке забронировать занятую комнату
+        if (room.isBooked()) {
+            throw new RoomAlreadyBookedException(
+                "Ошибка: Комната №" + room.getRoomNumber() + " уже забронирована!"
+            );
+        }
+        // 7. Изменять поле, отвечающее за занятость
+        room.setBooked(true);
+        System.out.println("Комната №" + room.getRoomNumber() + " успешно забронирована.");
+    }
+
+    @Override
+    public void free(Room room) {
+        // 7. Изменять поле, отвечающее за занятость
+        room.setBooked(false);
+        System.out.println("Комната №" + room.getRoomNumber() + " освобождена.");
+    }
+}
+
+// 9. Протестируйте возможность использования сервиса
+public class Main {
+    public static void main(String[] args) {
+        HotelService service = new HotelService();
+
+        System.out.println("=== Тестирование StandardRoom ===");
+        // Создаем конкретный объект (Room абстрактный, создать нельзя)
+        Room room1 = new StandardRoom(101, 5000);
+        System.out.println("Создана: " + room1);
+
+        service.clean(room1);
+        service.reserve(room1); // Первая бронь - ОК
+        System.out.println("Статус после брони: " + room1);
+
+        try {
+            service.reserve(room1); // Вторая бронь - Ожидается ошибка
+        } catch (RoomAlreadyBookedException e) {
+            System.out.println(">>> Поймано исключение: " + e.getMessage());
+        }
+
+        service.free(room1);
+        service.reserve(room1); // После освобождения - снова ОК
+        System.out.println();
+
+        System.out.println("=== Тестирование LuxuryRoom (наследник ProRoom) ===");
+        // ProRoom абстрактный, создать нельзя, но LuxuryRoom можно
+        Room room2 = new LuxuryRoom(505, 15000); 
+        System.out.println("Создана: " + room2);
+
+        // Сервис работает с любым наследником Room благодаря дженерику и полиморфизму
+        service.clean(room2);
+        service.reserve(room2);
+        System.out.println("Статус после брони: " + room2);
+        
+        service.free(room2);
+        System.out.println("=== Тесты завершены ===");
+    }
+}
